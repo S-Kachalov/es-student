@@ -5,6 +5,7 @@
 #include "logic/button-task/button-task.h"
 #include "logic/led-task/led-task.h"
 #include "logic/pi-task/pi-task.h"
+#include "logic/stream-task/stream-task.h"
 #include "logic/telemetry-task/telemetry-task.h"
 #include "platform/platform.h"
 #include "profiling/profiling.h"
@@ -19,6 +20,7 @@ enum {
   STOPWATCH_PI,
   STOPWATCH_TELEMETRY,
   STOPWATCH_DMA,
+  STOPWATCH_STREAM,
 };
 
 int main() {
@@ -29,6 +31,7 @@ int main() {
   led_task_init();
   button_task_init(led_task_next_state);
   telemetry_task_init(api_print_telemetry);
+  stream_task_init(api_send_frame);
 
   profiling_stopwatch_init(STOPWATCH_LOOP, "loop");
   profiling_stopwatch_init(STOPWATCH_COMMAND, "command");
@@ -37,6 +40,7 @@ int main() {
   profiling_stopwatch_init(STOPWATCH_PI, "pi");
   profiling_stopwatch_init(STOPWATCH_TELEMETRY, "telemetry");
   profiling_stopwatch_init(STOPWATCH_DMA, "dma");
+  profiling_stopwatch_init(STOPWATCH_STREAM, "stream");
 
   while (1) {
     profiling_start(STOPWATCH_LOOP);
@@ -73,6 +77,11 @@ int main() {
     profiling_start(STOPWATCH_DMA);
     block_task_handle();
     profiling_stop(STOPWATCH_DMA);
+
+    // --- Захват АЦП поток ---
+    profiling_start(STOPWATCH_STREAM);
+    stream_task_handle();
+    profiling_stop(STOPWATCH_STREAM);
 
     profiling_stop(STOPWATCH_LOOP);
   }
