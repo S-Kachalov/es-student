@@ -1,6 +1,7 @@
 #include "firmware.h"
 #include "logging/log.h"
 #include "logic/api/api.h"
+#include "logic/block-task/block-task.h"
 #include "logic/button-task/button-task.h"
 #include "logic/led-task/led-task.h"
 #include "logic/pi-task/pi-task.h"
@@ -17,6 +18,7 @@ enum {
   STOPWATCH_BUTTON,
   STOPWATCH_PI,
   STOPWATCH_TELEMETRY,
+  STOPWATCH_DMA,
 };
 
 int main() {
@@ -34,6 +36,7 @@ int main() {
   profiling_stopwatch_init(STOPWATCH_BUTTON, "button");
   profiling_stopwatch_init(STOPWATCH_PI, "pi");
   profiling_stopwatch_init(STOPWATCH_TELEMETRY, "telemetry");
+  profiling_stopwatch_init(STOPWATCH_DMA, "dma");
 
   while (1) {
     profiling_start(STOPWATCH_LOOP);
@@ -65,6 +68,11 @@ int main() {
     profiling_start(STOPWATCH_TELEMETRY);
     telemetry_task_handle();
     profiling_stop(STOPWATCH_TELEMETRY);
+
+    // --- Захват АЦП с DMA ---
+    profiling_start(STOPWATCH_DMA);
+    block_task_handle();
+    profiling_stop(STOPWATCH_DMA);
 
     profiling_stop(STOPWATCH_LOOP);
   }

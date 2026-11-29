@@ -1,5 +1,6 @@
 #include "device/device.h"
 #include "logic/api/api-commands.h"
+#include "logic/block-task/block-task.h"
 #include "logic/button-task/button-task.h"
 #include "logic/led-task/led-task.h"
 #include "logic/pi-task/pi-task.h"
@@ -288,6 +289,53 @@ static void cmd_cap_dump(const command_t *command) {
   }
 }
 
+void print_dma_cap(const uint16_t *samples, uint32_t count, uint32_t time_us) {
+  uint32_t min_val = samples[0];
+  uint32_t max_val = samples[0];
+  uint64_t sum_val = 0;
+
+  for (uint32_t i = 0; i < count; ++i) {
+    uint32_t val = samples[i];
+    if (val < min_val) {
+      min_val = val;
+    }
+    if (val > max_val) {
+      max_val = val;
+    }
+    sum_val += val;
+  }
+
+  float mean = (float)sum_val / (float)count;
+
+  // Ожидаемое время: count * 1000000 / PLATFORM_SAMPLE_RATE_HZ
+  // Используем uint64_t для избежания переполнения при умножении
+  uint64_t expected_us =
+      ((uint64_t)count * 1000000ULL) / PLATFORM_SAMPLE_RATE_HZ;
+
+  printf("dma_cap: %u samples in %u us, expected %u us, min %u max %u mean "
+         "%.1f\n",
+         (unsigned)count, (unsigned)time_us, (unsigned)expected_us,
+         (unsigned)min_val, (unsigned)max_val, mean);
+}
+
+static void cmd_dma_cap(const command_t *command) {
+  uint32_t counts;
+  if (command->argc != 2 || !parse_u32(command->argv[0], &counts)) {
+    printf("error: usage dma_cap <N>\n");
+    return;
+  }
+  if (counts == 0 || counts > PLATFORM_BLOCK_MAX) {
+    printf("error: N must be 1..8192\n");
+    return;
+  }
+  if (platform_adc_busy() || telemetry_task_get_state()) {
+    printf("error: adc busy\n");
+    return;
+  } else {
+    block_task_start(counts, print_dma_cap);
+  }
+}
+
 //============================================================================================//
 void api_print_telemetry(const telemetry_record_t *record) {
   if (telemetry_task_get_state() == TELEMETRY_STATE_RUN) {
@@ -297,7 +345,6 @@ void api_print_telemetry(const telemetry_record_t *record) {
     return;
   }
 }
-
 //============================================================================================//
 const api_command_t api_commands[] = {
     {"info", "device passport", cmd_info},
@@ -323,6 +370,7 @@ const api_command_t api_commands[] = {
      cmd_timer_blink_stop},
     {"cap_start", "starts adc capture", cmd_cap_start},
     {"cap_dump", "prints adc capture results", cmd_cap_dump},
+    {"dma_cap", "starts adc capture with DMA", cmd_dma_cap},
 };
 
 const uint32_t api_command_count =
