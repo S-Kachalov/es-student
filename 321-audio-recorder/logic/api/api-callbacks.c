@@ -368,6 +368,24 @@ static void cmd_stream_stop(const command_t *command) {
          (unsigned)stream_task_get_overruns());
 }
 
+static void cmd_generate_tone(const command_t *command) {
+  uint32_t freq;
+  if (command->argc != 2 || !parse_u32(command->argv[0], &freq)) {
+    printf("error: usage generate_tone <Hz>\n");
+    return;
+  }
+  if (!platform_tone_set(freq)) {
+    printf("error: Hz must be 0 or 20..20000\n");
+    return;
+  }
+  if (freq == 0) {
+    printf("tone: off\n");
+    return;
+  } else {
+    printf("tone: %u Hz\n", (unsigned)freq);
+  }
+}
+
 //============================================================================================//
 void api_print_telemetry(const telemetry_record_t *record) {
   if (telemetry_task_get_state() == TELEMETRY_STATE_RUN) {
@@ -412,6 +430,7 @@ const api_command_t api_commands[] = {
     {"dma_cap", "starts adc capture with DMA", cmd_dma_cap},
     {"stream_start", "starts adc capture with DMA", cmd_stream_start},
     {"stream_stop", "starts adc capture with DMA", cmd_stream_stop},
+    {"generate_tone", "generates tone by PWM", cmd_generate_tone},
 };
 
 const uint32_t api_command_count =

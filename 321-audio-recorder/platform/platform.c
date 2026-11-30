@@ -1,7 +1,9 @@
 #include "platform/platform.h"
 #include "hardware/adc.h"
+#include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/irq.h"
+#include "hardware/pwm.h"
 #include "pico/stdlib.h"
 #include <stdint.h>
 
@@ -21,6 +23,7 @@ typedef enum {
 } adc_user_t;
 
 static volatile adc_user_t adc_user;
+static uint tone_slice;
 
 // ------------------------------ CAPTURE -----------------------------------
 static repeating_timer_t capture_timer;
@@ -48,7 +51,7 @@ static volatile uint32_t stream_overruns;
 static uint32_t stream_samples;
 static uint32_t stream_next;
 
-//----------------------------------------------------------------------------
+//------------------------------ DEFINES ----------------------------------
 
 // вход АЦП: вывод GP26, канал 0
 #define ADC_PIN 26
@@ -66,6 +69,15 @@ static uint32_t stream_next;
 
 // частота clk_adc, от неё делитель отсчитывает шаг
 #define ADC_CLOCK_HZ 48000000.0f
+
+// вывод тона, его меандр делает модуль ШИМ
+#define TONE_PIN 20
+
+// счёт ШИМ тона: делитель приводит clk_sys к 1 МГц, счётчик считает
+// микросекунды
+#define TONE_COUNT_HZ 1000000
+
+//--------------------------------------------------------------------------
 
 // АЦП обратно в режим отсчётов по команде
 static void adc_one_shot(void) {
@@ -139,6 +151,20 @@ void platform_init(void) {
   stream_channels[1] = dma_claim_unused_channel(true);
   irq_set_exclusive_handler(DMA_IRQ_0, on_stream_buffer);
   irq_set_enabled(DMA_IRQ_0, true);
+
+  //-------------------------------- PWM --------------------------------
+  // GP20 отдан блоку ШИМ
+  gpio_set_function(TONE_PIN, GPIO_FUNC_PWM);
+  tone_slice = pwm_gpio_to_slice_num(TONE_PIN);
+
+  // один отсчёт в микросекунду: 125 МГц / 125
+  float div = (float)clock_get_hz(clk_sys) / (float)TONE_COUNT_HZ;
+  pwm_set_clkdiv(tone_slice, div);
+
+  // порог 0 — в покое на выводе ноль; модуль уже включён
+  pwm_set_wrap(tone_slice, 0);
+  pwm_set_gpio_level(TONE_PIN, 0);
+  pwm_set_enabled(tone_slice, true);
 }
 
 void platform_led_set(bool on) { gpio_put(PICO_DEFAULT_LED_PIN, on); }
@@ -397,3 +423,27 @@ void platform_stream_release(void) {
 
 // сколько раз DMA застал буфер неотправленным
 uint32_t platform_stream_overruns(void) { return stream_overruns; }
+
+//-------------------------------- PWM ---------------------------------
+bool platform_tone_set(uint32_t freq_hz) {
+  if (freq_hz == 0) {
+    // выключать блок ШИМ не нужно: порог 0 держит на выводе ноль
+    pwm_set_gpio_level(TONE_PIN, 0);
+
+    return true;
+  }
+  if (freq_hz < 20 || freq_hz > 20000) {
+    return false;
+  }
+
+  // период тона в микросекундах счётчика
+  uint32_t period = TONE_COUNT_HZ / freq_hz;
+
+  // счётчик считает 0..wrap, всего period тиков за период тона,
+  // значит частота ровно freq_hz
+  pwm_set_wrap(tone_slice, period - 1);
+
+  // порог = половина периода -> меандр 0/3,3 В со скважностью 50%
+  pwm_set_gpio_level(TONE_PIN, period / 2);
+  return true;
+}
