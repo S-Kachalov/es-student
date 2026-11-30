@@ -4,6 +4,7 @@
 #include "hardware/dma.h"
 #include "hardware/irq.h"
 #include "hardware/pwm.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 #include <stdint.h>
 
@@ -51,7 +52,13 @@ static volatile uint32_t stream_overruns;
 static uint32_t stream_samples;
 static uint32_t stream_next;
 
-//------------------------------ DEFINES ----------------------------------
+// -------------------------------- WDG -------------------------------------
+static bool watchdog_reset;
+static uint32_t watchdog_restarts;
+
+
+
+//------------------------------- DEFINES -----------------------------------
 
 // вход АЦП: вывод GP26, канал 0
 #define ADC_PIN 26
@@ -76,6 +83,9 @@ static uint32_t stream_next;
 // счёт ШИМ тона: делитель приводит clk_sys к 1 МГц, счётчик считает
 // микросекунды
 #define TONE_COUNT_HZ 1000000
+
+// наибольший таймаут сторожевого таймера RP2040 (RP2040-E1)
+#define WATCHDOG_MAX_MS 8388
 
 //--------------------------------------------------------------------------
 
@@ -124,6 +134,17 @@ static void on_stream_buffer(void) {
 
 // запускает стандартный ввод-вывод и настраивает выводы
 void platform_init(void) {
+  // причина прошлого сброса; счётчик сбросов подряд хранит scratch-регистр 0,
+    // его не стирает сброс по сторожевому таймеру
+  watchdog_reset = watchdog_enable_caused_reboot();
+  if (watchdog_reset){
+        watchdog_hw->scratch[0]++;
+  }else{
+        watchdog_hw->scratch[0] = 0;
+  }
+  watchdog_restarts = watchdog_hw->scratch[0];
+  stdio_init_all();
+
   gpio_init(BUTTON_PIN);
   gpio_set_dir(BUTTON_PIN, GPIO_IN);
   gpio_pull_up(BUTTON_PIN);
@@ -134,8 +155,6 @@ void platform_init(void) {
   gpio_init(CHARGE_PIN);
   gpio_set_dir(CHARGE_PIN, GPIO_OUT);
   gpio_pull_down(CHARGE_PIN);
-
-  stdio_init_all();
 
   adc_init();
   adc_gpio_init(ADC_PIN);
@@ -446,4 +465,25 @@ bool platform_tone_set(uint32_t freq_hz) {
   // порог = половина периода -> меандр 0/3,3 В со скважностью 50%
   pwm_set_gpio_level(TONE_PIN, period / 2);
   return true;
+}
+
+//-------------------------------- WDG ---------------------------------
+bool platform_watchdog_enable(uint32_t timeout_ms){
+    if (timeout_ms == 0 || timeout_ms > WATCHDOG_MAX_MS)
+    {
+        return false;
+    }
+
+    // true — не считать, пока ядро остановлено отладчиком
+    watchdog_enable(timeout_ms, true);
+    return true;
+}
+
+void platform_watchdog_feed(void){
+    watchdog_update();
+}
+
+bool platform_watchdog_caused_reset(uint32_t *restarts){
+    *restarts = watchdog_restarts;
+    return watchdog_reset;
 }

@@ -386,6 +386,36 @@ static void cmd_generate_tone(const command_t *command) {
   }
 }
 
+static void cmd_hang(const command_t *command) {
+  printf("hang: superloop stopped\n");
+
+  // суперцикл больше не идёт, прерывания приходят как прежде
+  while (1) {
+  }
+}
+
+static void cmd_wdt_enable(const command_t *command) {
+  uint32_t timeout;
+  if (command->argc != 2 || !parse_u32(command->argv[0], &timeout)) {
+    printf("error: usage wdt_enable <timeout_ms>\n");
+    return;
+  }
+  if (!platform_watchdog_enable(timeout)) {
+    printf("error: timeout_ms must be 1..8388\n");
+    return;
+  }
+  printf("wdt: enabled, timeout %u ms\n", (unsigned)timeout);
+}
+
+static void cmd_reset_reason(const command_t *command) {
+  uint32_t restarts;
+  if (platform_watchdog_caused_reset(&restarts)) {
+    printf("reset: watchdog, restarts %u\n", (unsigned)restarts);
+  } else {
+    printf("reset: other, restarts %u\n", (unsigned)restarts);
+  }
+}
+
 //============================================================================================//
 void api_print_telemetry(const telemetry_record_t *record) {
   if (telemetry_task_get_state() == TELEMETRY_STATE_RUN) {
@@ -431,6 +461,9 @@ const api_command_t api_commands[] = {
     {"stream_start", "starts adc capture with DMA", cmd_stream_start},
     {"stream_stop", "starts adc capture with DMA", cmd_stream_stop},
     {"generate_tone", "generates tone by PWM", cmd_generate_tone},
+    {"hang", "stops superloop", cmd_hang},
+    {"wdt_enable", "enables watchdog timer", cmd_wdt_enable},
+    {"reset_reason", "shows reason of MCU reset", cmd_reset_reason},
 };
 
 const uint32_t api_command_count =
