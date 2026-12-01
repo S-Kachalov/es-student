@@ -56,8 +56,6 @@ static uint32_t stream_next;
 static bool watchdog_reset;
 static uint32_t watchdog_restarts;
 
-
-
 //------------------------------- DEFINES -----------------------------------
 
 // вход АЦП: вывод GP26, канал 0
@@ -135,12 +133,12 @@ static void on_stream_buffer(void) {
 // запускает стандартный ввод-вывод и настраивает выводы
 void platform_init(void) {
   // причина прошлого сброса; счётчик сбросов подряд хранит scratch-регистр 0,
-    // его не стирает сброс по сторожевому таймеру
+  // его не стирает сброс по сторожевому таймеру
   watchdog_reset = watchdog_enable_caused_reboot();
-  if (watchdog_reset){
-        watchdog_hw->scratch[0]++;
-  }else{
-        watchdog_hw->scratch[0] = 0;
+  if (watchdog_reset) {
+    watchdog_hw->scratch[0]++;
+  } else {
+    watchdog_hw->scratch[0] = 0;
   }
   watchdog_restarts = watchdog_hw->scratch[0];
   stdio_init_all();
@@ -201,6 +199,8 @@ float platform_temp_read(void) {
   adc_select_input(ADC_TEMP_CHANNEL);
   return 27.0f - ((adc_read() * ADC_VREF_V / ADC_LEVELS) - 0.706f) / 0.001721f;
 }
+
+float platform_adc_volts(float code) { return code * ADC_VREF_V / ADC_LEVELS; }
 
 void platform_charge_set(bool on) {
   if (on) {
@@ -468,22 +468,19 @@ bool platform_tone_set(uint32_t freq_hz) {
 }
 
 //-------------------------------- WDG ---------------------------------
-bool platform_watchdog_enable(uint32_t timeout_ms){
-    if (timeout_ms == 0 || timeout_ms > WATCHDOG_MAX_MS)
-    {
-        return false;
-    }
+bool platform_watchdog_enable(uint32_t timeout_ms) {
+  if (timeout_ms == 0 || timeout_ms > WATCHDOG_MAX_MS) {
+    return false;
+  }
 
-    // true — не считать, пока ядро остановлено отладчиком
-    watchdog_enable(timeout_ms, true);
-    return true;
+  // true — не считать, пока ядро остановлено отладчиком
+  watchdog_enable(timeout_ms, true);
+  return true;
 }
 
-void platform_watchdog_feed(void){
-    watchdog_update();
-}
+void platform_watchdog_feed(void) { watchdog_update(); }
 
-bool platform_watchdog_caused_reset(uint32_t *restarts){
-    *restarts = watchdog_restarts;
-    return watchdog_reset;
+bool platform_watchdog_caused_reset(uint32_t *restarts) {
+  *restarts = watchdog_restarts;
+  return watchdog_reset;
 }

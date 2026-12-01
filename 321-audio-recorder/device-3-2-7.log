@@ -1,0 +1,69 @@
+задание: 3.2.7
+проект: 321-audio-recorder
+устройство: 2e8a:000a
+серийный номер: 4250303938373408
+порт: /dev/ttyACM0
+начало: 2026-12-01T11:49:57
+   0.000 --> 
+   0.503 --> help
+   0.504 <-- help
+   0.504 <-- help              list of commands
+   0.504 <-- info              device passport
+   0.504 <-- uptime            time since reset
+   0.504 <-- profiling         show all running stopwatches
+   0.504 <-- profiling_reset   reset all running stopwatches
+   0.504 <-- led_enable        switch on led
+   0.505 <-- led_disable       switch off led
+   0.505 <-- led_blink         start led blinking
+   0.505 <-- led_period        sets period of led blinkiking
+   0.505 <-- button            show button state
+   0.505 <-- pi_start          starts calculate pi
+   0.505 <-- pi                show result of pi calculation or state
+   0.505 <-- get_voltage       voltage on GP26, ADC input 0
+   0.505 <-- get_temp          chip temperature, degrees Celsius
+   0.505 <-- tm_start          starts sending telemetry
+   0.505 <-- tm_stop           stops sending telemetry
+   0.505 <-- charge_on         starts charging of capacitor
+   0.506 <-- charge_off        stops charging of capacitor
+   0.506 <-- timer_blink_start blink led by timer: timer_blink_start <period_ms>
+   0.506 <-- timer_blink_stop  stop timer blink, number of toggles
+   0.506 <-- cap_start         starts adc capture
+   0.506 <-- cap_dump          prints adc capture results
+   0.507 <-- dma_cap           starts adc capture with DMA
+   0.507 <-- stream_start      starts adc capture with DMA
+   0.507 <-- stream_stop       starts adc capture with DMA
+   0.507 <-- generate_tone     generates tone by PWM
+   0.507 <-- hang              stops superloop
+   0.507 <-- wdt_enable        enables watchdog timer
+   0.557 <-- reset_reason      shows reason of MCU reset
+   0.557 <-- mic_bias          microphone signal DC bias
+   0.557 <-- mic_level         microphone signal level: mic_level [<ms>]
+   1.513 --> info
+   1.563 <-- info
+   1.563 <-- name: es-recorder
+   1.563 <-- version: 1.0.0
+   1.563 <-- project: 321-audio-recorder
+   1.563 <-- repo: https://github.com/S-Kachalov/es-student
+   1.563 <-- board: pico
+   1.563 <-- serial: 4250303938373408
+   1.563 <-- chip: manufacturer 0x927, part 0x0002, revision 2
+   1.563 <-- pico-sdk: 2.3.0
+   2.520 --> mic_bias
+   2.570 <-- mic_bias
+   2.670 <-- mic: bias 1.246 V
+   3.023 --> mic_level
+   3.073 <-- mic_level
+   3.174 <-- mic: level 5.8 mV rms, peak 20.9 mV, 100 ms
+   3.527 --> mic_level 50
+   3.578 <-- mic_level 50
+   3.628 <-- mic: level 5.7 mV rms, peak 18.5 mV, 50 ms
+   4.031 --> mic_level 185
+   4.082 <-- mic_level 185
+   4.233 <-- mic: level 5.5 mV rms, peak 20.9 mV, 184 ms
+   4.535 --> mic_level 0
+   4.585 <-- mic_level 0
+   4.585 <-- error: ms must be 1..185
+   5.038 --> mic_level 200
+   5.088 <-- mic_level 200
+   5.088 <-- error: ms must be 1..185
+итог: отправлено кадров 9, принято строк 53

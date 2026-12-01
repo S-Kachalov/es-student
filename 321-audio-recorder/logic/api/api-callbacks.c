@@ -12,6 +12,7 @@
 #include "systime/systime.h"
 #include <ctype.h>
 #include <errno.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -19,6 +20,15 @@
 
 // период индикатора записи во время потока
 #define STREAM_BLINK_PERIOD_MS 250
+
+// окно mic_level по умолчанию и окно mic_bias
+#define MIC_DEFAULT_WINDOW_MS 100
+
+// окно mic_bias в отсчётах: 100 мс по 44,1 кГц
+#define MIC_BIAS_SAMPLES                                                       \
+  ((uint32_t)((uint64_t)MIC_DEFAULT_WINDOW_MS * PLATFORM_SAMPLE_RATE_HZ / 1000))
+
+//============================================================================================//
 
 // Число без знака из десятичной записи. false — в записи не только цифры
 // или число не помещается в uint32_t.
@@ -40,6 +50,78 @@ static bool parse_u32(const char *text, uint32_t *value) {
   *value = (uint32_t)number;
   return true;
 }
+
+void api_print_telemetry(const telemetry_record_t *record) {
+  if (telemetry_task_get_state() == TELEMETRY_STATE_RUN) {
+    printf("tm: %llu %.3f %.1f\n", record->time_us, record->voltage_v,
+           record->temp_c);
+  } else {
+    return;
+  }
+}
+
+void api_send_frame(const stream_header_t *header, const uint8_t *data,
+                    uint32_t bytes) {
+  // байты заголовка и отсчётов как они лежат в памяти
+  platform_write(header, sizeof(*header));
+  platform_write(data, bytes);
+}
+
+// среднее и отклонение от среднего в кодах АЦП: среднеквадратичное и наибольшее
+static void block_stats(const uint16_t *samples, uint32_t count, float *mean,
+                        float *rms, float *peak) {
+  uint32_t sum = 0;
+  for (uint32_t i = 0; i < count; i++) {
+    sum += samples[i];
+  }
+  int32_t center = (int32_t)(sum / count);
+
+  // в целых числах: в float на 8192 отсчётах ядро считало бы в 24 раза дольше
+  uint64_t squares = 0;
+  uint32_t largest = 0;
+  for (uint32_t i = 0; i < count; i++) {
+    int32_t deviation = (int32_t)samples[i] - center;
+    uint32_t size = deviation < 0 ? -deviation : deviation;
+    squares += (uint64_t)(deviation * deviation);
+    if (size > largest) {
+      largest = size;
+    }
+  }
+
+  *mean = (float)sum / count;
+  *rms = sqrtf((float)squares / count);
+  *peak = (float)largest;
+}
+
+static void print_mic_bias(const uint16_t *samples, uint32_t count,
+                           uint32_t time_us) {
+  float mean, rms, peak;
+  block_stats(samples, count, &mean, &rms, &peak);
+  printf("mic: bias %.3f V\n", platform_adc_volts(mean));
+}
+
+static void print_mic_level(const uint16_t *samples, uint32_t count,
+                            uint32_t time_us) {
+  float mean, rms, peak;
+  block_stats(samples, count, &mean, &rms, &peak);
+  uint32_t window_ms =
+      (uint32_t)((uint64_t)count * 1000 / PLATFORM_SAMPLE_RATE_HZ);
+  printf("mic: level %.1f mV rms, peak %.1f mV, %u ms\n",
+         platform_adc_volts(rms) * 1000.0f, platform_adc_volts(peak) * 1000.0f,
+         (unsigned)window_ms);
+}
+
+// запуск захвата блока общий для dma_cap, mic_bias и mic_level;
+// пока идёт телеметрия или задача не приняла захват — АЦП занят
+static void start_block(uint32_t count, block_task_callback_t callback) {
+  if (platform_adc_busy() || telemetry_task_get_state() ||
+      !block_task_start(count, callback)) {
+    printf("error: adc busy\n");
+    return;
+  }
+}
+
+//============================================================================================//
 
 static void cmd_info(const command_t *command) {
   // печатаем паспорт устройства
@@ -332,12 +414,7 @@ static void cmd_dma_cap(const command_t *command) {
     printf("error: N must be 1..8192\n");
     return;
   }
-  if (platform_adc_busy() || telemetry_task_get_state()) {
-    printf("error: adc busy\n");
-    return;
-  } else {
-    block_task_start(counts, print_dma_cap);
-  }
+  start_block(counts, print_dma_cap);
 }
 
 static void cmd_stream_start(const command_t *command) {
@@ -416,23 +493,30 @@ static void cmd_reset_reason(const command_t *command) {
   }
 }
 
-//============================================================================================//
-void api_print_telemetry(const telemetry_record_t *record) {
-  if (telemetry_task_get_state() == TELEMETRY_STATE_RUN) {
-    printf("tm: %llu %.3f %.1f\n", record->time_us, record->voltage_v,
-           record->temp_c);
-  } else {
-    return;
-  }
+static void cmd_mic_bias(const command_t *command) {
+  start_block(MIC_BIAS_SAMPLES, print_mic_bias);
 }
 
-void api_send_frame(const stream_header_t *header, const uint8_t *data,
-                    uint32_t bytes) {
-  // байты заголовка и отсчётов как они лежат в памяти
-  platform_write(header, sizeof(*header));
-  platform_write(data, bytes);
+static void cmd_mic_level(const command_t *command) {
+  uint32_t ms = MIC_DEFAULT_WINDOW_MS;
+
+  if (command->argc > 2 ||
+      (command->argc == 2 && !parse_u32(command->argv[0], &ms))) {
+    printf("error: usage mic_level [<ms>]\n");
+    return;
+  }
+
+  // аргумент может быть любым, произведение считается только в uint64_t
+  uint64_t count = (uint64_t)ms * PLATFORM_SAMPLE_RATE_HZ / 1000;
+  if (count == 0 || count > PLATFORM_BLOCK_MAX) {
+    printf("error: ms must be 1..185\n");
+    return;
+  }
+
+  start_block((uint32_t)count, print_mic_level);
 }
 //============================================================================================//
+
 const api_command_t api_commands[] = {
     {"info", "device passport", cmd_info},
     {"uptime", "time since reset", uptime},
@@ -464,6 +548,8 @@ const api_command_t api_commands[] = {
     {"hang", "stops superloop", cmd_hang},
     {"wdt_enable", "enables watchdog timer", cmd_wdt_enable},
     {"reset_reason", "shows reason of MCU reset", cmd_reset_reason},
+    {"mic_bias", "microphone signal DC bias", cmd_mic_bias},
+    {"mic_level", "microphone signal level: mic_level [<ms>]", cmd_mic_level},
 };
 
 const uint32_t api_command_count =
