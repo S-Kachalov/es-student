@@ -22,6 +22,32 @@ static const char text_line[] = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
 // предел длины строки для echo: столько держит очередь приёма
 #define ECHO_MAX 32
 
+// блок команды block — 64 байта, вдвое длиннее очереди приёма
+#define BLOCK_SIZE 64
+
+static uint8_t block_data[BLOCK_SIZE];
+static const char *block_mode;
+
+static void print_block(const uint8_t *data, size_t size, uint32_t errors) {
+  // обмен кончился: прерывание приёма больше не нужно
+  platform_uart_rx_irq_set(false);
+
+  // match -> байты есть и совпадают с первыми байтами блока
+  bool match = size > 0 && memcmp(data, block_data, size) == 0;
+  printf("block %s: %u/64 %s, err: ", block_mode, (unsigned)size,
+         match ? "match" : "mismatch");
+  if (errors == 0) {
+    printf("none");
+  } else {
+    if (errors & PLATFORM_UART_FE) printf("FE ");
+    if (errors & PLATFORM_UART_PE) printf("PE ");
+    if (errors & PLATFORM_UART_BE) printf("BE ");
+    if (errors & PLATFORM_UART_OE) printf("OE ");
+  }
+  printf("\n");
+}
+
+
 static void print_echo(const uint8_t *data, size_t size, uint32_t errors) {
   // байты подряд, непечатные (isprint() == 0) — точкой
   printf("rx: ");
@@ -432,6 +458,40 @@ static void cmd_parity(const command_t *command) {
   printf("parity: uart0 %s, uart1 %s\n", command->argv[0], command->argv[1]);
 }
 
+static void cmd_block(const command_t *command) {
+  bool irq;
+
+  if (command->argc != 2) {
+    printf("error: usage block irq|poll\n");
+    return;
+  }
+  if (strcmp(command->argv[0], "irq") == 0) {
+    irq = true;
+  } else if (strcmp(command->argv[0], "poll") == 0) {
+    irq = false;
+  } else {
+    printf("error: usage block irq|poll\n");
+    return;
+  }
+
+  // блок 64 байта, каждый равен своему номеру
+  for (size_t i = 0; i < BLOCK_SIZE; i++) {
+    block_data[i] = (uint8_t)i;
+  }
+
+  platform_uart_rx_irq_set(irq);
+  block_mode = irq ? "irq" : "poll";
+
+  if (!uart_task_start(PLATFORM_UART1, PLATFORM_UART0, block_data, BLOCK_SIZE,
+                       print_block)) {
+    // задача не приняла обмен -> прерывание убираем обратно
+    platform_uart_rx_irq_set(false);
+    printf("error: uart is busy\n");
+  }
+}
+
+
+
 //--------------------------------------------------------------------------
 const api_command_t api_commands[] = {
     {"info", "device passport", cmd_info},
@@ -453,6 +513,7 @@ const api_command_t api_commands[] = {
      cmd_baud_shift},
     {"text", "32 characters from UART1 to UART0", cmd_text},
     {"parity", "parity of UART0 and UART1: parity <rx> <tx>", cmd_parity},
+    {"block", "64 bytes from UART1 to UART0: block irq|poll", cmd_block},
 };
 
 const uint32_t api_command_count =
