@@ -24,6 +24,8 @@ static const uint32_t BUTTON_PIN = 15;
 #define UART1_TX_PIN 8
 #define UART1_RX_PIN 9
 
+#define UART_BAUD 115200
+
 static uart_inst_t *uart_of(platform_uart_t uart) {
   return uart == PLATFORM_UART0 ? uart0 : uart1;
 }

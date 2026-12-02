@@ -28,8 +28,6 @@ typedef enum {
   PLATFORM_LINE_OPEN_DRAIN,
 } platform_line_mode_t;
 
-#define UART_BAUD 115200
-
 // запускает стандартный ввод-вывод и настраивает выводы
 void platform_init(void);
 

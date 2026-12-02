@@ -382,7 +382,7 @@ static void cmd_baud_shift(const command_t *command) {
   }
 
   // скорость UART1, UART0 остаётся приёмником на 115207 бит/с
-  uint32_t baud = (uint32_t)((uint64_t)UART_BAUD * (100 + percent) / 100);
+  uint32_t baud = (uint32_t)((uint64_t)115200 * (100 + percent) / 100);
   uint32_t actual = platform_uart_baud_set(PLATFORM_UART1, baud);
   printf("baud_shift: uart1 %u baud\n", (unsigned)actual);
 }
