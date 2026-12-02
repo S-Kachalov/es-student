@@ -1,15 +1,20 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdbool.h>
-
 
 // модули UART: UART0 — GP0 (TX) и GP1 (RX), UART1 — GP8 (TX) и GP9 (RX)
 typedef enum {
-    PLATFORM_UART0,
-    PLATFORM_UART1,
+  PLATFORM_UART0,
+  PLATFORM_UART1,
 } platform_uart_t;
+
+typedef enum {
+  PLATFORM_PARITY_NONE,
+  PLATFORM_PARITY_EVEN,
+  PLATFORM_PARITY_ODD,
+} platform_parity_t;
 
 // признаки ошибок приёма, биты регистра UARTRSR
 #define PLATFORM_UART_FE 0x1
@@ -19,9 +24,11 @@ typedef enum {
 
 // режим вывода GP22, который ведёт линию RC-цепи
 typedef enum {
-    PLATFORM_LINE_PUSH_PULL,
-    PLATFORM_LINE_OPEN_DRAIN,
+  PLATFORM_LINE_PUSH_PULL,
+  PLATFORM_LINE_OPEN_DRAIN,
 } platform_line_mode_t;
+
+#define UART_BAUD 115200
 
 // запускает стандартный ввод-вывод и настраивает выводы
 void platform_init(void);
@@ -59,3 +66,8 @@ size_t platform_uart_read(platform_uart_t uart, uint8_t *data, size_t size);
 
 // признаки ошибок приёма с прошлой очистки
 uint32_t platform_uart_errors(platform_uart_t uart);
+
+// возвращает скорость,которая получилась после округления делителя uint32_t
+uint32_t platform_uart_baud_set(platform_uart_t uart, uint32_t baud);
+
+void platform_uart_parity_set(platform_uart_t uart, platform_parity_t parity);
