@@ -1,19 +1,46 @@
 #include "device/device.h"
 #include "logic/api/api-commands.h"
 #include "logic/button-task/button-task.h"
+#include "logic/edge-task/edge-task.h"
 #include "logic/led-task/led-task.h"
 #include "logic/pi-task/pi-task.h"
-#include "logic/edge-task/edge-task.h"
+#include "logic/uart-task/uart-task.h"
 #include "profiling/profiling.h"
 #include "stdio-text-protocol/stdio-text-protocol.h"
 #include "systime/systime.h"
-#include <string.h>
 #include <ctype.h>
 #include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+// предел длины строки для echo: столько держит очередь приёма
+#define ECHO_MAX 32
+
+static void print_echo(const uint8_t *data, size_t size, uint32_t errors) {
+  // байты подряд, непечатные (isprint() == 0) — точкой
+  printf("rx: ");
+  for (size_t i = 0; i < size; i++) {
+    printf("%c", isprint((unsigned char)data[i]) ? (char)data[i] : '.');
+  }
+  printf(" err: ");
+  if (errors == 0) {
+    printf("none");
+  } else {
+    if (errors & PLATFORM_UART_FE)
+      printf("FE ");
+    if (errors & PLATFORM_UART_PE)
+      printf("PE ");
+    if (errors & PLATFORM_UART_BE)
+      printf("BE ");
+    if (errors & PLATFORM_UART_OE)
+      printf("OE ");
+    // убрать последний пробел — не обязательно, но аккуратнее
+  }
+  printf("\n");
+}
 
 // Число без знака из десятичной записи. false — в записи не только цифры
 // или число не помещается в uint32_t.
@@ -186,7 +213,6 @@ static void pi(const command_t *command) {
   }
 }
 
-
 static void cmd_edge(const command_t *command) {
   platform_line_mode_t mode;
 
@@ -208,6 +234,38 @@ static void cmd_edge(const command_t *command) {
   }
 }
 
+static void cmd_echo(const command_t *command) {
+  if (command->argc != 2) {
+    printf("error: usage echo <text>\n");
+    return;
+  }
+  if (strlen(command->argv[0]) > ECHO_MAX) {
+    printf("error: text longer than 32\n");
+    return;
+  }
+  if (!uart_task_start(PLATFORM_UART0, PLATFORM_UART0,
+                       (const uint8_t *)command->argv[0],
+                       strlen(command->argv[0]), print_echo)) {
+    printf("error: uart is busy\n");
+    return;
+  }
+}
+
+static void cmd_loop(const command_t *command) {
+  if (command->argc != 2) {
+    printf("error: usage loop internal|pins\n");
+    return;
+  }
+  if (strcmp(command->argv[0], "internal") == 0) {
+    platform_uart_loop_set(true);
+  } else if (strcmp(command->argv[0], "pins") == 0) {
+    platform_uart_loop_set(false);
+  } else {
+    printf("error: usage loop internal|pins\n");
+    return;
+  }
+  printf("loop: %s\n", command->argv[0]);
+}
 
 const api_command_t api_commands[] = {
     {"info", "device passport", cmd_info},
@@ -222,6 +280,8 @@ const api_command_t api_commands[] = {
     {"pi_start", "starts calculate pi", pi_start},
     {"pi", "show result of pi calculation or state", pi},
     {"edge", "rise and fall of the RC line: edge pp|od", cmd_edge},
+    {"loop", "UART0 loopback: loop internal|pins", cmd_loop},
+    {"echo", "text through UART0 and back: echo <text>", cmd_echo},
 };
 
 const uint32_t api_command_count =
