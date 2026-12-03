@@ -53,3 +53,4 @@
 ![](https://github.com/S-Kachalov/es-student/actions/workflows/check-3-3-4.yml/badge.svg)
 ![](https://github.com/S-Kachalov/es-student/actions/workflows/check-3-3-5.yml/badge.svg)
 ![](https://github.com/S-Kachalov/es-student/actions/workflows/check-4-1-1.yml/badge.svg)
+![](https://github.com/S-Kachalov/es-student/actions/workflows/check-4-1-2.yml/badge.svg)
