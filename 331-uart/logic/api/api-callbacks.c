@@ -572,7 +572,8 @@ static void cmd_scope(const command_t *command) {
   }
 
   // скорость обоим модулям, чтобы передатчик и приёмник совпадали
-  scope_baud = platform_uart_baud_set(PLATFORM_UART0, baud);
+  scope_baud = baud;
+  platform_uart_baud_set(PLATFORM_UART0, baud);
   platform_uart_baud_set(PLATFORM_UART1, baud);
 
   if (!block_task_start(SCOPE_SAMPLES, print_scope)) {
