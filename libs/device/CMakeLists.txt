@@ -6,6 +6,10 @@ target_include_directories(device PUBLIC
     include
 )
 
+target_include_directories(device PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../411-i2c-spi
+)
+
 target_link_libraries(device PRIVATE
     pico_stdlib
     pico_unique_id
