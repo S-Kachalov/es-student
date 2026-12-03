@@ -1,0 +1,14 @@
+задание: 4.1.1
+проект: 411-i2c-spi
+устройство: 2e8a:000a
+серийный номер: 4250303938373408
+порт: /dev/ttyACM0
+начало: 2026-12-04T01:21:36
+   0.000 --> help
+   0.001 <-- help
+   0.001 <-- help             list of commands
+   0.001 <-- i2c_write_reg    <address> <register> <value>
+   0.001 <-- i2c_read_reg     <address> <register>
+   0.001 --> i2c_read_reg 0x76 0xD0
+   0.002 <-- i2c_read_reg 0x76 0xD0
+   0.003 <-- i2c: addr 0x76 reg 0xD0 value 0x60
