@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define PLATFORM_CAPTURE_MAX 2000
+#define PLATFORM_BLOCK_MAX 4096
+#define PLATFORM_SAMPLE_RATE_HZ 500000
+
 // модули UART: UART0 — GP0 (TX) и GP1 (RX), UART1 — GP8 (TX) и GP9 (RX)
 typedef enum {
   PLATFORM_UART0,
@@ -72,3 +76,16 @@ void platform_uart_parity_set(platform_uart_t uart, platform_parity_t parity);
 
 // прерывание приёма UART0: принятые байты забирает обработчик
 void platform_uart_rx_irq_set(bool on);
+
+// занят ли АЦП захватом
+bool platform_adc_busy(void);
+
+// ------------------------------- BLOCK ------------------------------------
+// блок count отсчётов GP26 через DMA, о конце сообщает прерывание DMA;
+// false — АЦП занят или count больше PLATFORM_BLOCK_MAX
+bool platform_block_start(uint32_t count);
+bool platform_block_done(void);
+const uint16_t *platform_block_samples(void);
+
+// время захвата блока, от запуска АЦП до последнего отсчёта
+uint32_t platform_block_time_us(void);

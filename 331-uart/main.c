@@ -1,10 +1,11 @@
 #include "firmware.h"
 #include "logging/log.h"
 #include "logic/api/api.h"
+#include "logic/block-task/block-task.h"
 #include "logic/button-task/button-task.h"
+#include "logic/edge-task/edge-task.h"
 #include "logic/led-task/led-task.h"
 #include "logic/pi-task/pi-task.h"
-#include "logic/edge-task/edge-task.h"
 #include "logic/uart-task/uart-task.h"
 #include "platform/platform.h"
 #include "profiling/profiling.h"
@@ -36,7 +37,6 @@ int main() {
   profiling_stopwatch_init(STOPWATCH_PI, "pi");
   profiling_stopwatch_init(STOPWATCH_EDGE, "edge");
   profiling_stopwatch_init(STOPWATCH_EDGE, "uart");
-
 
   while (1) {
     profiling_start(STOPWATCH_LOOP);
@@ -72,6 +72,7 @@ int main() {
     // --- UART ---
     profiling_start(STOPWATCH_UART);
     uart_task_handle();
+    block_task_handle();
     profiling_stop(STOPWATCH_UART);
 
     profiling_stop(STOPWATCH_LOOP);
