@@ -71,13 +71,14 @@ bme280_status_t bme280_check_id(bme280_t *sensor) {
 }
 
 bme280_status_t bme280_init(bme280_t *sensor) {
-  // сохранить проверки и диагностику из п4.2.1, теперь обязательны ещё write и
-  // time_us
 
   // если sensor равен NULL, вернуть BME280_BAD_ARGUMENT
   if (sensor == NULL) {
     return BME280_BAD_ARGUMENT;
   }
+  // сбрасываем признаки
+  sensor->_init = false;
+  sensor->ready = false;
 
   // если read, write и time_us не заданы, вернуть BME280_BAD_ARGUMENT
   if (sensor->read == NULL || sensor->write == NULL ||
@@ -90,10 +91,7 @@ bme280_status_t bme280_init(bme280_t *sensor) {
   if (status != BME280_OK) {
     return status;
   }
-
   // при успешной проверке ID продолжить с обоими признаками сброшенными
-  sensor->_init = false;
-  sensor->ready = false;
 
   // записать SOFT_RESET в REG_RESET через write_byte()
   write_byte(sensor, REG_RESET, SOFT_RESET);
@@ -189,7 +187,9 @@ bme280_status_t bme280_measure_raw(bme280_t *sensor, bme280_raw_t *out) {
   sensor->ready = false;
 
   // записать CTRL_MEAS_X1 | MODE_FORCED в REG_CTRL_MEAS
-  write_byte(sensor, REG_CTRL_MEAS, (CTRL_MEAS_X1 | MODE_FORCED));
+  if (!write_byte(sensor, REG_CTRL_MEAS, (CTRL_MEAS_X1 | MODE_FORCED))) {
+    return BME280_IO_ERROR;
+  }
 
   // дождаться окончания через wait_ready(sensor, false), при ошибке вернуть её
   // статус
