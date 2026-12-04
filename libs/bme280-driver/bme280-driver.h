@@ -1,5 +1,6 @@
-#ifndef BME280_DRIVER_H
-#define BME280_DRIVER_H
+#pragma once
+//#ifndef BME280_DRIVER_H
+//#define BME280_DRIVER_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -216,4 +217,4 @@ bme280_status_t bme280_measure_raw(bme280_t *sensor, bme280_raw_t *out);
  */
 bme280_status_t bme280_measure(bme280_t *sensor, bme280_sample_t *out);
 
-#endif /* BME280_DRIVER_H */
+//#endif /* BME280_DRIVER_H */
