@@ -3,6 +3,7 @@
 #include "platform/platform.h"
 
 #include <errno.h>
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +14,24 @@ static bme280_t sensor = {
     .interface = &bus,
     .read = platform_bme_read,
     .log = platform_bme_log,
+    .write = platform_bme_write,
+    .time_us = platform_time_us,
 };
+
+//-------------------------------------------------------------------
+static const char *status_name(bme280_status_t status) {
+  static const char *const names[] = {
+      [BME280_OK] = "BME280_OK",
+      [BME280_BAD_ARGUMENT] = "BME280_BAD_ARGUMENT",
+      [BME280_IO_ERROR] = "BME280_IO_ERROR",
+      [BME280_WRONG_DEVICE] = "BME280_WRONG_DEVICE",
+      [BME280_TIMEOUT] = "BME280_TIMEOUT",
+      [BME280_UNIMPLEMENTED] = "BME280_UNIMPLEMENTED",
+      [BME280_NOT_INITIALIZED] = "BME280_NOT_INITIALIZED",
+  };
+  return names[status];
+}
+//--------------------------------------------------------------------
 
 // Разбор байта
 static int hex_digit(char c) {
@@ -55,20 +73,7 @@ static bool read_decimal(const char *text, uint32_t max, uint32_t *value) {
   return true;
 }
 
-static const char *status_name(bme280_status_t status) {
-  static const char *const names[] = {
-      [BME280_OK] = "BME280_OK",
-      [BME280_BAD_ARGUMENT] = "BME280_BAD_ARGUMENT",
-      [BME280_IO_ERROR] = "BME280_IO_ERROR",
-      [BME280_WRONG_DEVICE] = "BME280_WRONG_DEVICE",
-      [BME280_TIMEOUT] = "BME280_TIMEOUT",
-      [BME280_UNIMPLEMENTED] = "BME280_UNIMPLEMENTED",
-      [BME280_NOT_INITIALIZED] = "BME280_NOT_INITIALIZED",
-  };
-  return names[status];
-}
-
-//-------------------------------------------------------------------
+//-----------------------------------------------------------------------------
 static void bme_init(const command_t *command) {
   // если аргументов больше одного, напечатать BME280_BAD_ARGUMENT и выйти
   if (command->argc > 2) {
@@ -132,11 +137,49 @@ static void read_regs(const command_t *command) {
   puts("");
 }
 
-//-------------------------------------------------------------------
+static void write_reg(const command_t *command) {
+  // принять ровно два аргумента — номер регистра и значение
+  // при ошибке напечатать BME280_BAD_ARGUMENT и выйти
+  // разобрать оба через read_byte()
+  uint8_t reg;
+  uint8_t value;
+
+  if (command->argc != 3 || !read_byte(command->argv[0], &reg) ||
+      !read_byte(command->argv[1], &value)) {
+    puts("BME280_BAD_ARGUMENT");
+    return;
+  }
+  // напечатать имя статуса bme280_write_reg()
+  bme280_status_t status = bme280_write_reg(&sensor, reg, value);
+  printf("%s\n", status_name(status));
+}
+
+static void bme_raw(const command_t *command) {
+  // без аргументов вызвать bme280_measure_raw(), иначе BME280_BAD_ARGUMENT
+  // напечатать имя статуса, при BME280_OK три отсчёта через пробел
+  // в порядке температура, давление, влажность
+  bme280_raw_t raw;
+  if (command->argc != 1) {
+    puts("BME280_BAD_ARGUMENT");
+    return;
+  }
+  bme280_status_t status = bme280_measure_raw(&sensor, &raw);
+  printf("%s", status_name(status));
+  if (status == BME280_OK) {
+    printf(" %" PRIu32, raw.temperature);
+    printf(" %" PRIu32, raw.pressure);
+    printf(" %" PRIu32, (uint32_t)raw.humidity);
+  }
+  puts("");
+}
+
+//-----------------------------------------------------------------------------
 const api_command_t api_commands[] = {
     {"bme_init", "[address]", bme_init},
     {"bme_id", "check chip ID", bme_id},
     {"read_regs", "<register> <count>", read_regs},
+    {"write_reg", "<register> <value>", write_reg},
+    {"bme_raw", "raw T, P and H", bme_raw},
 };
 
 const uint32_t api_command_count =
