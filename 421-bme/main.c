@@ -1,4 +1,5 @@
 #include "api/api.h"
+#include "logic/logic.h"
 #include "platform/platform.h"
 #include "stdio-text-protocol/stdio-text-protocol.h"
 #include <stddef.h>
@@ -11,5 +12,6 @@ int main(void) {
     if (command != NULL) {
       api_handle(command);
     }
+    logic_handle();
   }
 }
