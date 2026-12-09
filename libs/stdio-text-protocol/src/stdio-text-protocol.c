@@ -1,99 +1,222 @@
 #include "stdio-text-protocol/stdio-text-protocol.h"
-#include "pico/stdlib.h"
-#include <stdbool.h>
-#include <stdint.h>
+
 #include <stdio.h>
+#include "pico/stdlib.h"
 
-static uint line_length = 0;
-static char line[STDIO_TEXT_PROTOCOL_LINE_SIZE];
+static char line[STDIO_TEXT_PROTOCOL_QUOTED_LINE_SIZE];
+static uint32_t line_length;
+static bool line_overflow;
+static command_t command;
 
-const command_t *stdio_text_protocol_handle(void) {
-  static command_t command; // переживёт возврат из функции
-
-  // читаем символ без ожидания; нет символа - возвращаем NULL
-  int symbol = getchar_timeout_us(0);
-  if (symbol == PICO_ERROR_TIMEOUT) {
-    return NULL;
-  }
-
-  // конец строки: пустую строку пропускаем, иначе переводим строку
-  // в терминале, делим строку на слова и возвращаем команду
-  if (symbol == '\r' || symbol == '\n') {
-    putchar('\n');
-    line[line_length] = '\0';
-
-    if (line_length == 0) {
-      return NULL; // пустая строка - пропускаем
-    }
-
-    command.name = NULL;
-    command.argc = 0;
-    command.truncated = false;
-
-    // делим строку на слова
-    char *p = line;
-    while (*p != '\0') {
-      // пробелы подряд превращаются в нули подряд
-      while (*p == ' ') {
-        *p = '\0';
-        p++;
-      }
-      if (*p == '\0') {
-        break;
-      }
-      // символ не пробел и перед ним ноль - начало слова
-      if (command.argc == 0) { // argc == 0 значит это первое слово
-        command.name = p;      // -> имя команды
-      } else if (command.argc - 1 < STDIO_TEXT_PROTOCOL_MAX_ARGS) {
-        command.argv[command.argc - 1] = p; // -> аргумент
-      } else {
-        // слова сверх четвёртого аргумента не сохраняются
-        command.truncated = true;
-      }
-      command.argc++; // увеличиваем счётчик слов
-
-      // доходим до конца слова
-      while (*p != '\0' && *p != ' ') {
-        p++;
-      }
-    }
-
-    // очистка буфера
+void stdio_text_protocol_init(void)
+{
     line_length = 0;
-
-    // строка из одних пробелов - слов нет, команды нет
-    if (command.name == NULL) {
-      return NULL;
-    }
-
-    return &command; // и возвращаем команду для api
-  }
-
-  // Backspace (0x08 или 0x7f): убираем последний символ из буфера
-  // и стираем его на экране "\b \b"
-  if ((symbol == 0x08) || (symbol == 0x7F)) {
-    if (line_length > 0) {
-      line_length--;
-      putchar('\b');
-      putchar(' ');
-      putchar('\b');
-    }
-    return NULL;
-  }
-
-  // печатный символ: кладём в буфер и повторяем в терминал
-  if ((symbol >= 0x20) && (symbol <= 0x7E)) {
-    if (line_length < STDIO_TEXT_PROTOCOL_LINE_SIZE - 1) {
-      line[line_length] = (char)symbol;
-      line_length++;
-      putchar(symbol);
-    } else {
-      // буфер полон — строка не поместится целиком
-      command.truncated = true;
-    }
-  }
-  // остальные символы игнорируем
-  return NULL;
+    line_overflow = false;
 }
 
-//void stdio_text_protocol_init(void) { stdio_init_all(); }
+static const char *read_line(size_t capacity, bool *truncated)
+{
+    int symbol = getchar_timeout_us(0);
+
+    if (symbol == PICO_ERROR_TIMEOUT)
+    {
+        return NULL;
+    }
+
+    if (symbol == '\r' || symbol == '\n')
+    {
+        // второй символ пары \r\n приходит к пустой строке
+        if (line_length == 0 && !line_overflow)
+        {
+            return NULL;
+        }
+
+        printf("\n");
+        line[line_length] = '\0';
+        *truncated = line_overflow;
+        line_length = 0;
+        line_overflow = false;
+        return line;
+    }
+
+    if (symbol == 0x08 || symbol == 0x7f)
+    {
+        if (line_overflow && capacity == STDIO_TEXT_PROTOCOL_QUOTED_LINE_SIZE)
+        {
+            return NULL;
+        }
+        if (line_length > 0)
+        {
+            line_length--;
+            line_overflow = false;
+            printf("\b \b");
+        }
+        return NULL;
+    }
+
+    if (symbol < 0x20 || symbol > 0x7e)
+    {
+        return NULL;
+    }
+
+    if (line_length < capacity - 1)
+    {
+        line[line_length] = (char)symbol;
+        line_length++;
+        putchar(symbol);
+    }
+    else
+    {
+        line_overflow = true;
+    }
+
+    return NULL;
+}
+
+const char *stdio_text_protocol_handle_line(bool *truncated)
+{
+    return read_line(STDIO_TEXT_PROTOCOL_LINE_SIZE, truncated);
+}
+
+static const command_t *read_command(bool keep_tail)
+{
+    bool overflow;
+    if (stdio_text_protocol_handle_line(&overflow) == NULL)
+        return NULL;
+
+    command = (command_t){.truncated = overflow};
+    char *word = line;
+    while (*word != '\0')
+    {
+        if (*word == ' ')
+        {
+            ++word;
+            continue;
+        }
+        if (command.name == NULL)
+            command.name = word;
+        else if (command.argc < STDIO_TEXT_PROTOCOL_MAX_ARGS)
+            command.argv[command.argc++] = word;
+        else
+        {
+            command.truncated = true;
+            break;
+        }
+
+        while (*word != '\0' && *word != ' ')
+            ++word;
+        if (*word == ' ')
+        {
+            *word++ = '\0';
+            if (keep_tail && command.argc == STDIO_TEXT_PROTOCOL_MAX_ARGS)
+            {
+                command.tail = word;
+                break;
+            }
+        }
+    }
+    return command.name == NULL ? NULL : &command;
+}
+
+const command_t *stdio_text_protocol_handle(void)
+{
+    return read_command(false);
+}
+
+const command_t *stdio_text_protocol_handle_with_tail(void)
+{
+    return read_command(true);
+}
+
+static bool read_quoted_word(char **read, char **write)
+{
+    ++*read;
+    while (**read != '"' && **read != '\0')
+    {
+        if (**read == '\\')
+        {
+            ++*read;
+            if (**read != '\\' && **read != '"')
+            {
+                return false;
+            }
+        }
+        *(*write)++ = *(*read)++;
+    }
+
+    if (**read != '"')
+    {
+        return false;
+    }
+    ++*read;
+    return **read == ' ' || **read == '\0';
+}
+
+const command_t *stdio_text_protocol_handle_quoted(bool *invalid_quotes)
+{
+    bool overflow;
+    *invalid_quotes = false;
+    if (read_line(sizeof line, &overflow) == NULL)
+    {
+        return NULL;
+    }
+
+    command = (command_t){.truncated = overflow};
+    if (overflow)
+    {
+        return &command;
+    }
+
+    char *read = line;
+    char *write = line;
+    while (*read == ' ')
+    {
+        ++read;
+    }
+
+    while (*read != '\0')
+    {
+        const char *word = write;
+        if (command.name == NULL)
+        {
+            command.name = word;
+        }
+        else if (command.argc < STDIO_TEXT_PROTOCOL_QUOTED_MAX_ARGS)
+        {
+            command.argv[command.argc++] = word;
+        }
+        else
+        {
+            command.truncated = true;
+            break;
+        }
+
+        if (*read == '"')
+        {
+            if (!read_quoted_word(&read, &write))
+            {
+                *invalid_quotes = true;
+                return NULL;
+            }
+        }
+        else
+        {
+            while (*read != ' ' && *read != '\0')
+            {
+                if (*read == '"')
+                {
+                    *invalid_quotes = true;
+                    return NULL;
+                }
+                *write++ = *read++;
+            }
+        }
+
+        while (*read == ' ')
+        {
+            ++read;
+        }
+        *write++ = '\0';
+    }
+    return command.name == NULL ? NULL : &command;
+}
