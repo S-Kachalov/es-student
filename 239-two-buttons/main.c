@@ -30,8 +30,12 @@ int main() {
   profiling_stopwatch_init(STOPWATCH_BUTTON, "button");
   profiling_stopwatch_init(STOPWATCH_PI, "pi");
 
-  button_task_init(BUTTON_PIN_2, led_task_next_state);
-  button_task_init(BUTTON_PIN_1, led_task_period_loop);
+  // короткое нажатие первой кнопки — следующее состояние светодиода,
+  // долгое — включение мигания
+  button_task_init(BUTTON_PIN_1, led_task_next_state, led_task_blink);
+
+  // у второй кнопки долгого действия нет
+  button_task_init(BUTTON_PIN_2, led_task_period_loop, NULL);
 
   while (1) {
     profiling_start(STOPWATCH_LOOP);

@@ -7,7 +7,8 @@ target_include_directories(device PUBLIC
 )
 
 target_include_directories(device PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../411-i2c-spi
+    #${CMAKE_CURRENT_SOURCE_DIR}/../../411-i2c-spi
+    ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 target_link_libraries(device PRIVATE
