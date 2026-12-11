@@ -48,6 +48,7 @@
 ![](https://github.com/S-Kachalov/es-student/actions/workflows/check-3-2-5.yml/badge.svg)
 ![](https://github.com/S-Kachalov/es-student/actions/workflows/check-3-2-6.yml/badge.svg)
 ![](https://github.com/S-Kachalov/es-student/actions/workflows/check-3-2-7.yml/badge.svg)
+![](https://github.com/S-Kachalov/es-student/actions/workflows/check-3-2-7d.yml/badge.svg)
 ![](https://github.com/S-Kachalov/es-student/actions/workflows/check-3-3-1.yml/badge.svg)
 ![](https://github.com/S-Kachalov/es-student/actions/workflows/check-3-3-2.yml/badge.svg)
 ![](https://github.com/S-Kachalov/es-student/actions/workflows/check-3-3-3.yml/badge.svg)

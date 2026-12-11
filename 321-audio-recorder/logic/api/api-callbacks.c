@@ -419,8 +419,8 @@ static void cmd_dma_cap(const command_t *command) {
 
 static void cmd_stream_start(const command_t *command) {
   uint32_t bits = 16;
-  if (command->argc > 2 ||
-      (command->argc == 2 &&
+  if (command->argc > 1 ||
+      (command->argc == 1 &&
        (!parse_u32(command->argv[0], &bits) || (bits != 8 && bits != 16)))) {
     printf("error: usage stream_start [8|16]\n");
     return;
